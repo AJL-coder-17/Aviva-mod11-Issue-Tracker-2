@@ -4,75 +4,103 @@ import React from "react";
 type Issue = {
   id: number;
   status: string;
-  priority: string;
   owner: string;
   created: Date;
   effort: number;
   completionDate?: Date;
   title: string;
+  priority: string;
 };
 
-/** Parses YYYY-MM-DD as a local calendar date (avoids UTC midnight shift from `new Date("...")`). */
-function parseLocalYmd(ymd: string): Date {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(y, m - 1, d);
+// --------------------
+// Helper Function
+// --------------------
+function formatDate(date: Date): string {
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
-const ISSUE_TABLE_SHORT_MONTHS = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-] as const;
+const borderedStyle: React.CSSProperties = {
+  border: "1px solid silver",
+  padding: 6,
+};
 
-function formatIssueTableDate(date: Date): string {
-  const month = ISSUE_TABLE_SHORT_MONTHS[date.getMonth()];
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${month} ${day}, ${date.getFullYear()}`;
-}
+const issueInputStyle: React.CSSProperties = {
+  fontFamily: "inherit",
+  fontSize: "1em",
+  border: "3px solid teal",
+  padding: "8px",
+};
 
-// IssueRow Props
-type IssueRowProps = {
+const issueFormStyle: React.CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "12px",
+};
+
+const buttonStyle: React.CSSProperties = {
+  backgroundColor: "teal",
+  color: "white",
+  border: "none",
+  padding: "8px 16px",
+  borderRadius: "4px",
+  cursor: "pointer",
+};
+
+// --------------------
+// IssueRow
+// --------------------
+class IssueRow extends React.Component<{
   issue: Issue;
-};
-
-// IssueRow Component
-class IssueRow extends React.Component<IssueRowProps> {
+  deleteIssue: (id: number) => void;
+}> {
   render() {
     const { issue } = this.props;
+
     return (
       <tr>
-        <td>{issue.id}</td>
-        <td>{issue.status}</td>
-        <td>{issue.priority}</td>
-        <td>{issue.owner}</td>
-        <td>{formatIssueTableDate(issue.created)}</td>
-        <td>{issue.effort}</td>
-        <td>
-          {issue.completionDate
-            ? formatIssueTableDate(issue.completionDate)
-            : ""}
+        <td style={borderedStyle}>{issue.id}</td>
+        <td style={borderedStyle}>{issue.status}</td>
+        <td style={borderedStyle}>{issue.owner}</td>
+        <td style={borderedStyle}>{formatDate(issue.created)}</td>
+        <td style={borderedStyle}>{issue.effort}</td>
+        <td style={borderedStyle}>
+          {issue.completionDate ? formatDate(issue.completionDate) : ""}
         </td>
-        <td>{issue.title}</td>
+        <td style={borderedStyle}>{issue.title}</td>
+        <td style={borderedStyle}>{issue.priority}</td>
+
+        {/* Actions Column */}
+        <td style={borderedStyle}>
+          <button onClick={() => this.props.deleteIssue(issue.id)}>
+            Delete
+          </button>
+        </td>
       </tr>
     );
   }
 }
 
-// IssueTable Props
-type IssueTableProps = {
+// --------------------
+// IssueTable
+// --------------------
+class IssueTable extends React.Component<{
   issues: Issue[];
-};
-
-// IssueTable Component
-class IssueTable extends React.Component<IssueTableProps> {
+  deleteIssue: (id: number) => void;
+}> {
   render() {
     const issueRows = this.props.issues.map((issue) => (
-      <IssueRow key={issue.id} issue={issue} />
+      <IssueRow
+        key={issue.id}
+        issue={issue}
+        deleteIssue={this.props.deleteIssue}
+      />
     ));
-
-    const borderedStyle: React.CSSProperties = {
-      border: "1px solid silver",
-      padding: 6,
-    };
 
     return (
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
@@ -80,12 +108,13 @@ class IssueTable extends React.Component<IssueTableProps> {
           <tr>
             <th style={borderedStyle}>Id</th>
             <th style={borderedStyle}>Status</th>
-            <th style={borderedStyle}>Priority</th>
             <th style={borderedStyle}>Owner</th>
             <th style={borderedStyle}>Created</th>
             <th style={borderedStyle}>Effort</th>
             <th style={borderedStyle}>Completion Date</th>
             <th style={borderedStyle}>Title</th>
+            <th style={borderedStyle}>Priority</th>
+            <th style={borderedStyle}>Actions</th>
           </tr>
         </thead>
         <tbody>{issueRows}</tbody>
@@ -94,65 +123,207 @@ class IssueTable extends React.Component<IssueTableProps> {
   }
 }
 
-// IssueFilter Component (no props)
+// --------------------
+// IssueFilter
+// --------------------
 class IssueFilter extends React.Component {
   render() {
     return <div></div>;
   }
 }
 
-// IssueAdd Component (no props)
-class IssueAdd extends React.Component {
+// --------------------
+// IssueAdd
+// --------------------
+type IssueAddProps = {
+  addIssue: (issue: Issue) => void;
+};
+
+type IssueAddState = {
+  owner: string;
+  title: string;
+  effort: string;
+  completionDate: string;
+  priority: string;
+};
+
+class IssueAdd extends React.Component<IssueAddProps, IssueAddState> {
+  constructor(props: IssueAddProps) {
+    super(props);
+    this.state = {
+      owner: "",
+      title: "",
+      effort: "",
+      completionDate: "",
+      priority: "Low",
+    };
+  }
+
+  handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    this.setState({ [name]: value } as Pick<
+      IssueAddState,
+      keyof IssueAddState
+    >);
+  };
+
+  handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const completionDate = this.state.completionDate
+      ? (() => {
+          const [year, month, day] = this.state.completionDate
+            .split("-")
+            .map(Number);
+          return new Date(year, month - 1, day);
+        })()
+      : undefined;
+
+    const newIssue: Issue = {
+      id: 0,
+      status: "Open",
+      owner: this.state.owner,
+      created: new Date(),
+      effort: Number(this.state.effort),
+      completionDate,
+      title: this.state.title,
+      priority: this.state.priority,
+    };
+
+    this.props.addIssue(newIssue);
+    this.setState({
+      owner: "",
+      title: "",
+      effort: "",
+      completionDate: "",
+      priority: "Low",
+    });
+  };
+
   render() {
-    return <div>This is a placeholder for an Issue Add entry form.</div>;
+    return (
+      <div style={{ border: "5px solid teal", padding: 15 }}>
+        <form onSubmit={this.handleSubmit} style={issueFormStyle}>
+          <input
+            name="owner"
+            placeholder="Owner"
+            value={this.state.owner}
+            style={issueInputStyle}
+            onChange={this.handleChange}
+            minLength={3}
+            required
+          />
+          <input
+            name="title"
+            placeholder="Title"
+            value={this.state.title}
+            style={issueInputStyle}
+            onChange={this.handleChange}
+            minLength={5}
+            required
+          />
+          <input
+            name="effort"
+            placeholder="Effort"
+            value={this.state.effort}
+            style={issueInputStyle}
+            onChange={this.handleChange}
+            type="number"
+            min={1}
+            required
+          />
+          <input
+            name="completionDate"
+            type="date"
+            value={this.state.completionDate}
+            style={issueInputStyle}
+            onChange={this.handleChange}
+          />
+
+          <button type="submit" style={buttonStyle}>Add Issue</button>
+        </form>
+      </div>
+    );
   }
 }
 
-// Sample Data
-const issues: Issue[] = [
-  {
-    id: 1,
-    status: "Open",
-    priority: "High",
-    owner: "Ravan",
-    created: parseLocalYmd("2016-08-15"),
-    effort: 5,
-    title: "Error in console when clicking Add",
-  },
+// --------------------
+// IssueList
+// --------------------
+type IssueListState = {
+  issues: Issue[];
+};
 
-  {
-    id: 2,
-    status: "Assigned",
-    priority: "Low",
-    owner: "Eddie",
-    created: parseLocalYmd("2016-08-16"),
-    effort: 14,
-    completionDate: parseLocalYmd("2016-08-30"),
-    title: "Missing bottom border on panel",
-  },
+class IssueList extends React.Component<{}, IssueListState> {
+  constructor(props: {}) {
+    super(props);
+    this.state = {
+      issues: [
+        {
+          id: 1,
+          status: "Open",
+          owner: "John",
+          created: new Date("2016-08-15"),
+          effort: 5,
+          completionDate: undefined,
+          title: "Error in console when clicking Add",
+          priority: "High",
+        },
+        {
+          id: 2,
+          status: "Assigned",
+          owner: "Emma",
+          created: new Date("2016-08-16"),
+          effort: 14,
+          completionDate: new Date("2016-08-30"),
+          title: "Missing bottom border on panel",
+          priority: "Low",
+        },
+      ],
+    };
+  }
 
-  {
-    id: 3,
-    status: "New",
-    priority: "Medium",
-    owner: "Aviva",
-    created: parseLocalYmd("2026-04-12"),
-    effort: 17,
-    title: "Incorrect number of boxes on interface",
-  },
-];
+  addIssue = (issue: Issue) => {
+    const newId = Math.max(...this.state.issues.map((i) => i.id)) + 1;
+    const updatedIssue = { ...issue, id: newId };
 
-class IssueList extends React.Component {
+    this.setState((prevState) => {
+      const updatedIssues = [...prevState.issues, updatedIssue];
+      console.log("[addIssue] Added issue and updated state:", {
+        addedIssue: updatedIssue,
+        previousCount: prevState.issues.length,
+        newCount: updatedIssues.length,
+      });
+      return { issues: updatedIssues };
+    });
+  };
+  deleteIssue = (id: number) => {
+    this.setState((prevState) => {
+      const updatedIssues = prevState.issues.filter((issue) => issue.id !== id);
+      console.log("[deleteIssue] Removed issue and updated state:", {
+        deletedIssueId: id,
+        previousCount: prevState.issues.length,
+        newCount: updatedIssues.length,
+      });
+      return { issues: updatedIssues };
+    });
+  };
   render() {
     return (
       <React.Fragment>
-      <h1>Issue Tracker</h1>
-      <IssueFilter />
-      <hr />
-      <p>Total Issues: {issues.length}</p>
-      <IssueTable issues={issues} />
-      <hr />
-      <IssueAdd />
+        <h1>Issue Tracker</h1>
+        <IssueFilter />
+        <hr />
+
+        <p>Total Issues: {this.state.issues.length}</p>
+
+        <IssueTable
+          issues={this.state.issues}
+          deleteIssue={this.deleteIssue}
+        />
+
+        <hr />
+
+        <IssueAdd addIssue={this.addIssue} />
       </React.Fragment>
     );
   }
